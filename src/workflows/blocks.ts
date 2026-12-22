@@ -389,6 +389,15 @@ export async function generateWorkflowView(
       type: 'section',
       text: { type: 'mrkdwn', text: workflow.description },
     },
+    {
+      type: 'context',
+      elements: [
+        {
+          type: 'mrkdwn',
+          text: `Made by <@${workflow.creator_user_id}> (\`${workflow.creator_user_id}\`)`,
+        },
+      ],
+    },
     trigger
       ? {
           type: 'context',
