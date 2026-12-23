@@ -32,22 +32,38 @@ function getLastTriggerTime(triggerId: number) {
 }
 
 export async function cronTriggerTask() {
+  let previouslyInvalid = new Map<number, string>()
   while (true) {
     const triggers = await getTriggersByType('cron')
     const now = Date.now()
+    const invalid = new Map<number, string>()
 
     for (const trigger of triggers) {
-      const expr = CronExpressionParser.parse(trigger.val_string!, {
-        currentDate: getLastTriggerTime(trigger.id),
-        tz: 'UTC',
-      })
-      const date = expr.next()
-      if (date.getTime() < now) {
+      const schedule = trigger.val_string
+      if (!schedule?.trim()) continue
+
+      let nextTime: number
+      try {
+        const expr = CronExpressionParser.parse(schedule, {
+          currentDate: getLastTriggerTime(trigger.id),
+          tz: 'UTC',
+        })
+        nextTime = expr.next().getTime()
+      } catch {
+        // One invalid saved schedule should not halt the rest of the worker.
+        if (previouslyInvalid.get(trigger.id) !== schedule) {
+          console.warn('Skipping cron trigger with invalid schedule:', trigger.id)
+        }
+        invalid.set(trigger.id, schedule)
+        continue
+      }
+      if (nextTime < now) {
         cronLastTriggerTime[trigger.id] = now
         executeTriggerFunction(trigger)
       }
     }
 
+    previouslyInvalid = invalid
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
 }
